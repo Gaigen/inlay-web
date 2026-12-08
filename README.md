@@ -37,8 +37,12 @@ The last argument to `openLocal` is an optional asynchronous handler for message
 
 See [BrowserSurface](src/main/java/com/retroconsoleweb/BrowserSurface.java) for the full API. Pocket Slate's `PhoneBrowserSession` and `PhoneBrowserScreen` show how to manage browser lifetime and forward input in a complete mod.
 
-## Current scope
+## Web pages
 
-The API serves local mod interfaces. Supporting external websites requires a separate browser context without the local Java message handler. Streaming support depends on the codecs, DRM, and requirements of each service.
+Use `BrowserSurface.openWeb(width, height)` for a single HTTPS viewport. Use `navigate`, `goBack`, `goForward`, `reload`, and `webState` to build navigation controls. Call `resizeWeb` when the viewport changes to keep the current page and back/forward history.
+
+Each web surface uses a temporary Chromium request context. It has no local page message handler. Draw it on the owning client and close the surface when the tab ends. The shipped client cancels pop-ups and downloads.
+
+Streaming support depends on the codecs, DRM, and requirements of each service.
 
 If Inlay Web and Pocket Slate are sibling checkouts, Pocket Slate finds the matching JAR automatically. For a different location, pass `-PwebJar=<absolute path>` to Pocket Slate's build.

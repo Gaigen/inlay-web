@@ -23,7 +23,9 @@ import java.util.function.Function;
 
 /** Routes browser pixels to Minecraft instead of creating a second GL context. */
 public final class MinecraftOffscreenBrowser extends CefBrowser_N implements CefRenderHandler {
-    private final Rectangle viewport;
+    private volatile Rectangle viewport;
+    private volatile LoadState loadState;
+    private final CefRequestContext context;
     private final String localUrl;
     private final int deviceScale;
     private volatile boolean documentReady;
@@ -33,8 +35,16 @@ public final class MinecraftOffscreenBrowser extends CefBrowser_N implements Cef
 
     public MinecraftOffscreenBrowser(CefClient client, String url, int width, int height, int deviceScale,
                                        Function<String, CompletionStage<String>> messages) {
-        super(client, url, null, null, null, new CefBrowserSettings());
-        localUrl = url;
+        this(client, url, width, height, deviceScale, messages, null);
+    }
+
+    public MinecraftOffscreenBrowser(CefClient client, String url, int width, int height, int deviceScale,
+                                       Function<String, CompletionStage<String>> messages, CefRequestContext context) {
+        super(client, url, context, null, null, new CefBrowserSettings());
+        this.context = context;
+        this.localUrl = url;
+        this.loadState = new LoadState(url, true, false);
+        this.documentReady = context != null;
         viewport = new Rectangle(width, height);
         this.deviceScale = deviceScale;
         this.messages = messages;
@@ -76,6 +86,27 @@ public final class MinecraftOffscreenBrowser extends CefBrowser_N implements Cef
     public boolean getScreenInfo(CefBrowser browser, CefScreenInfo info) {
         info.Set(deviceScale, 32, 8, false, new Rectangle(viewport), new Rectangle(viewport));
         return true;
+    }
+
+    public void resizeViewport(int width, int height) {
+        viewport = new Rectangle(width, height);
+        inputSource.setSize(width, height);
+        wasResized(width, height);
+    }
+
+    public void updateLoad(String url, boolean loading, boolean error) {
+        loadState = new LoadState(url, loading, error);
+    }
+
+    public LoadState loadState() {
+        return loadState;
+    }
+
+    public record LoadState(String url, boolean loading, boolean error) {}
+
+    public void closeSurface() {
+        close(true);
+        if (context != null) context.dispose();
     }
 
     public boolean isLocalPage(String url) {
