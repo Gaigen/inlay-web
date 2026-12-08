@@ -11,6 +11,7 @@ import org.cef.browser.MinecraftOffscreenBrowser;
 import org.cef.callback.CefBeforeDownloadCallback;
 import org.cef.callback.CefDownloadItem;
 import org.cef.callback.CefQueryCallback;
+import org.cef.handler.CefDisplayHandlerAdapter;
 import org.cef.handler.CefDownloadHandlerAdapter;
 import org.cef.handler.CefLifeSpanHandlerAdapter;
 import org.cef.handler.CefLoadHandlerAdapter;
@@ -87,6 +88,12 @@ public final class RetroConsoleWeb {
             }
         });
         if (!local) {
+            client.addDisplayHandler(new CefDisplayHandlerAdapter() {
+                @Override
+                public void onFullscreenModeChange(CefBrowser browser, boolean fullscreen) {
+                    if (browser instanceof MinecraftOffscreenBrowser surface) surface.setFullscreen(fullscreen);
+                }
+            });
             client.addDownloadHandler(new CefDownloadHandlerAdapter() {
                 @Override
                 public boolean onBeforeDownload(CefBrowser browser, CefDownloadItem item, String name,

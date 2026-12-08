@@ -25,6 +25,7 @@ import java.util.function.Function;
 public final class MinecraftOffscreenBrowser extends CefBrowser_N implements CefRenderHandler {
     private volatile Rectangle viewport;
     private volatile LoadState loadState;
+    private volatile boolean fullscreen;
     private final CefRequestContext context;
     private final String localUrl;
     private final int deviceScale;
@@ -92,6 +93,15 @@ public final class MinecraftOffscreenBrowser extends CefBrowser_N implements Cef
         viewport = new Rectangle(width, height);
         inputSource.setSize(width, height);
         wasResized(width, height);
+        invalidate();
+    }
+
+    public void setFullscreen(boolean fullscreen) {
+        this.fullscreen = fullscreen;
+    }
+
+    public boolean isFullscreen() {
+        return fullscreen;
     }
 
     public void updateLoad(String url, boolean loading, boolean error) {

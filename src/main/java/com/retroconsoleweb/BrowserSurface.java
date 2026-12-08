@@ -107,6 +107,19 @@ public final class BrowserSurface implements AutoCloseable {
         return new WebState(load.url(), load.loading(), load.error(), browser.canGoBack(), browser.canGoForward());
     }
 
+    /** Whether the web document has entered Chromium's fullscreen mode. */
+    public boolean isFullscreen() {
+        return localUrl == null && browser != null && browser.isFullscreen();
+    }
+
+    /** Leaves document fullscreen while keeping the page and its playback session open. */
+    public void exitFullscreen() {
+        if (isFullscreen()) {
+            browser.executeJavaScript("if (document.fullscreenElement) document.exitFullscreen().catch(() => {});",
+                    browser.getURL(), 0);
+        }
+    }
+
     public void goBack() {
         if (localUrl == null && browser != null && browser.canGoBack()) browser.goBack();
     }
