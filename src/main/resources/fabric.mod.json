@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "retroconsole_web",
+  "version": "${version}",
+  "name": "RetroConsole Web",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.retroconsoleweb.fabric.RetroConsoleWebFabric"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

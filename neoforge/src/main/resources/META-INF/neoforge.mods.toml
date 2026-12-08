@@ -1,0 +1,22 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="retroconsole_web"
+version="${version}"
+displayName="RetroConsole Web"
+description="An off-screen Chromium surface for Minecraft."
+displayTest="IGNORE_ALL_VERSION"
+
+[[dependencies.retroconsole_web]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.215,21.2)"
+side="CLIENT"
+
+[[dependencies.retroconsole_web]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+side="CLIENT"

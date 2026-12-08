@@ -1,0 +1,58 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.gradle.userdev' version '7.1.9'
+}
+
+def sharedProperties = new Properties()
+file('../gradle.properties').withInputStream { sharedProperties.load(it) }
+def minecraftVersion = sharedProperties.getProperty('minecraft_version')
+version = sharedProperties.getProperty('mod_version')
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.neoforged.net/releases' }
+}
+
+dependencies {
+    implementation 'net.neoforged:neoforge:21.1.215'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('processResources') {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand version: project.version
+    }
+}
+
+base.archivesName = 'retroconsole-web'
+sourceSets.main.java.srcDir '../src/main/java'
+
+configurations {
+    chromiumBundle {
+        canBeConsumed = false
+        transitive = false
+    }
+    compileOnly.extendsFrom chromiumBundle
+}
+dependencies {
+    chromiumBundle 'me.friwi:jcefmaven:152.0.6'
+    chromiumBundle 'me.friwi:jcef-api:jcef-17e805a+cef-152.0.6+g708dc14+chromium-152.0.7977.83'
+}
+
+tasks.named('processResources') {
+    // The off-screen browser extends a package-private JCEF class. Both classes must be in the same NeoForge module.
+    from({ configurations.chromiumBundle.collect { zipTree(it) } }) {
+        exclude 'META-INF/MANIFEST.MF', 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA',
+                'module-info.class', 'META-INF/versions/*/module-info.class'
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+tasks.named('jar', Jar) {
+    archiveFileName = "retroconsole-web-${version}+${minecraftVersion}-neoforge.jar"
+}

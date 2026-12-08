@@ -1,0 +1,42 @@
+plugins {
+    id 'fabric-loom' version "${fabric_loom_version}"
+    id 'java-library'
+}
+
+version = mod_version
+base.archivesName = 'retroconsole-web'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+sourceSets.main.java.srcDir 'src/fabric/java'
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.fabricmc.net/' }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+
+    def jcef = 'me.friwi:jcef-api:jcef-17e805a+cef-152.0.6+g708dc14+chromium-152.0.7977.83'
+    api 'me.friwi:jcefmaven:152.0.6'
+    include 'me.friwi:jcefmaven:152.0.6'
+    include jcef
+    include 'org.apache.commons:commons-compress:1.28.0'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand version: project.version
+    }
+}
+
+tasks.named('remapJar') {
+    archiveFileName = "retroconsole-web-${version}+${minecraft_version}-fabric.jar"
+}
