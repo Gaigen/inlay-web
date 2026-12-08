@@ -23,12 +23,11 @@ import java.util.function.Function;
 
 /** Routes browser pixels to Minecraft instead of creating a second GL context. */
 public final class MinecraftOffscreenBrowser extends CefBrowser_N implements CefRenderHandler {
-    private volatile Rectangle viewport;
+    private volatile Viewport viewport;
     private volatile LoadState loadState;
     private volatile boolean fullscreen;
     private final CefRequestContext context;
     private final String localUrl;
-    private final int deviceScale;
     private volatile boolean documentReady;
     private final Function<String, CompletionStage<String>> messages;
     private final Canvas inputSource = new Canvas();
@@ -46,8 +45,7 @@ public final class MinecraftOffscreenBrowser extends CefBrowser_N implements Cef
         this.localUrl = url;
         this.loadState = new LoadState(url, true, false);
         this.documentReady = context != null;
-        viewport = new Rectangle(width, height);
-        this.deviceScale = deviceScale;
+        viewport = new Viewport(width, height, deviceScale);
         this.messages = messages;
         inputSource.setSize(width, height);
     }
@@ -75,7 +73,7 @@ public final class MinecraftOffscreenBrowser extends CefBrowser_N implements Cef
 
     @Override
     public Rectangle getViewRect(CefBrowser browser) {
-        return new Rectangle(viewport);
+        return viewport.bounds();
     }
 
     @Override
@@ -85,15 +83,29 @@ public final class MinecraftOffscreenBrowser extends CefBrowser_N implements Cef
 
     @Override
     public boolean getScreenInfo(CefBrowser browser, CefScreenInfo info) {
-        info.Set(deviceScale, 32, 8, false, new Rectangle(viewport), new Rectangle(viewport));
+        var view = viewport;
+        info.Set(view.scale(), 32, 8, false, view.bounds(), view.bounds());
         return true;
     }
 
     public void resizeViewport(int width, int height) {
-        viewport = new Rectangle(width, height);
+        resizeViewport(width, height, viewport.scale());
+    }
+
+    public void resizeViewport(int width, int height, int deviceScale) {
+        viewport = new Viewport(width, height, deviceScale);
         inputSource.setSize(width, height);
-        wasResized(width, height);
+        repaintViewport();
+    }
+
+    public void repaintViewport() {
+        var view = viewport;
+        wasResized(view.width(), view.height());
         invalidate();
+    }
+
+    private record Viewport(int width, int height, int scale) {
+        Rectangle bounds() { return new Rectangle(width, height); }
     }
 
     public void setFullscreen(boolean fullscreen) {

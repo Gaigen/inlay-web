@@ -2,6 +2,7 @@ package com.retroconsoleweb;
 
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -14,6 +15,7 @@ import org.lwjgl.opengl.GL30C;
 import org.slf4j.LoggerFactory;
 
 import java.awt.event.InputEvent;
+import java.awt.event.MouseEvent;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
@@ -24,13 +26,18 @@ import java.util.function.Function;
 /** A client-owned browser whose latest frame can be drawn wherever Minecraft accepts a texture. */
 public final class BrowserSurface implements AutoCloseable {
     private static final AtomicInteger NEXT_TEXTURE = new AtomicInteger();
+    private static final int MAX_TEXTURE_EDGE = 4096;
+    private static final long REPAINT_INTERVAL_MS = 120;
 
     private final ResourceLocation textureId = ResourceLocation.fromNamespaceAndPath(
             "retroconsole_web", "page/" + NEXT_TEXTURE.incrementAndGet());
     private final String localUrl;
-    private final int deviceScale;
     private volatile ImageBuffer image;
     private DynamicTexture texture;
+    private int displayedWidth;
+    private int displayedHeight;
+    private long nextRepaint;
+    private int repaintAttempts;
     private MinecraftOffscreenBrowser browser;
     private volatile boolean closed;
     private boolean hasFrame;
@@ -42,8 +49,7 @@ public final class BrowserSurface implements AutoCloseable {
     private BrowserSurface(String localUrl, int width, int height, int deviceScale,
                            Function<String, CompletionStage<String>> messages) {
         this.localUrl = localUrl;
-        this.deviceScale = deviceScale;
-        allocateImage(width, height);
+        image = new ImageBuffer(width, height, deviceScale);
 
         RetroConsoleWeb.runtime(localUrl != null).whenComplete((client, failure) -> Minecraft.getInstance().execute(() -> {
             if (closed) return;
@@ -56,7 +62,7 @@ public final class BrowserSurface implements AutoCloseable {
                 var current = image;
                 var context = localUrl == null ? CefRequestContext.createContext(null) : null;
                 browser = new MinecraftOffscreenBrowser(client, localUrl == null ? pendingUrl : localUrl,
-                        current.width / deviceScale, current.height / deviceScale, deviceScale, messages, context);
+                        current.logicalWidth, current.logicalHeight, current.scale, messages, context);
                 browser.addOnPaintListener(event -> {
                     var frame = image;
                     var pixels = event.getRenderedFrame().duplicate();
@@ -133,21 +139,37 @@ public final class BrowserSurface implements AutoCloseable {
     }
 
     public void resizeWeb(int width, int height) {
-        if (localUrl != null || closed || image.width == width && image.height == height) return;
-        allocateImage(width, height);
-        if (browser != null) browser.resizeViewport(width, height);
+        resizeWeb(width, height, image.scale);
     }
 
-    private void allocateImage(int width, int height) {
-        if (width <= 0 || height <= 0 || width > 2048 / deviceScale || height > 2048 / deviceScale) {
-            throw new IllegalArgumentException("Invalid browser viewport");
+    /** Changes the web viewport and its backing density independently. */
+    public void resizeWeb(int width, int height, int deviceScale) {
+        if (localUrl == null) resize(width, height, deviceScale);
+    }
+
+    /** Keeps CSS and input coordinates stable while changing the surface's raster density. */
+    public void resizeScale(int deviceScale) {
+        var current = image;
+        resize(current.logicalWidth, current.logicalHeight, deviceScale);
+    }
+
+    private void resize(int width, int height, int deviceScale) {
+        var current = image;
+        if (closed || current.logicalWidth == width && current.logicalHeight == height && current.scale == deviceScale) return;
+        image = new ImageBuffer(width, height, deviceScale);
+        if (browser != null) {
+            browser.resizeViewport(width, height, deviceScale);
+            repaintAttempts = 6;
+            nextRepaint = Util.getMillis() + REPAINT_INTERVAL_MS;
         }
-        image = new ImageBuffer(width * deviceScale, height * deviceScale);
-        texture = new DynamicTexture(image.width, image.height, false);
+    }
+
+    private void prepareTexture(ImageBuffer frame) {
+        var pixels = texture == null ? null : texture.getPixels();
+        if (pixels != null && pixels.getWidth() == frame.width && pixels.getHeight() == frame.height) return;
+        texture = new DynamicTexture(frame.width, frame.height, false);
         Minecraft.getInstance().getTextureManager().register(textureId, texture);
         texture.setFilter(true, false);
-        hasFrame = false;
-        mipmapsDirty = false;
         worldFiltering = false;
     }
 
@@ -174,6 +196,7 @@ public final class BrowserSurface implements AutoCloseable {
             texture.setFilter(true, false);
             worldFiltering = false;
         }
+        var pixels = texture.getPixels();
         graphics.flush();
         RenderSystem.enableBlend();
         // Chromium has already multiplied the color channels by alpha.
@@ -181,7 +204,7 @@ public final class BrowserSurface implements AutoCloseable {
                 GL11C.GL_ONE, GL11C.GL_ONE_MINUS_SRC_ALPHA);
         try {
             graphics.blit(textureId, x, y, targetWidth, targetHeight, 0, 0,
-                    image.width, image.height, image.width, image.height);
+                    pixels.getWidth(), pixels.getHeight(), pixels.getWidth(), pixels.getHeight());
         } finally {
             RenderSystem.defaultBlendFunc();
             RenderSystem.disableBlend();
@@ -203,21 +226,34 @@ public final class BrowserSurface implements AutoCloseable {
             texture.setFilter(true, true);
             worldFiltering = true;
         }
-        return new TextureRegion(textureId, x * deviceScale / (float) image.width, y * deviceScale / (float) image.height,
-                (x + width) * deviceScale / (float) image.width, (y + height) * deviceScale / (float) image.height);
+        return new TextureRegion(textureId, x / (float) displayedWidth, y / (float) displayedHeight,
+                (x + width) / (float) displayedWidth, (y + height) / (float) displayedHeight);
     }
 
     public record TextureRegion(ResourceLocation texture, float u0, float v0, float u1, float v1) {}
 
     public void updateTexture() {
         var current = image;
+        if (closed) return;
+        boolean upload;
         synchronized (current) {
-            if (!current.pending || closed) return;
-            current.upload.clear();
-            current.upload.put(current.pixels);
-            current.upload.flip();
-            current.pending = false;
+            upload = current.pending;
+            if (upload) {
+                current.upload.clear();
+                current.upload.put(current.pixels);
+                current.upload.flip();
+                current.pending = false;
+            }
         }
+        if (!upload) {
+            if (repaintAttempts > 0 && Util.getMillis() >= nextRepaint && browser != null) {
+                browser.repaintViewport();
+                repaintAttempts--;
+                nextRepaint = Util.getMillis() + REPAINT_INTERVAL_MS;
+            }
+            return;
+        }
+        prepareTexture(current);
         RenderSystem.bindTextureForSetup(texture.getId());
         RenderSystem.pixelStore(GL11C.GL_UNPACK_ROW_LENGTH, 0);
         RenderSystem.pixelStore(GL11C.GL_UNPACK_SKIP_ROWS, 0);
@@ -225,6 +261,9 @@ public final class BrowserSurface implements AutoCloseable {
         RenderSystem.pixelStore(GL11C.GL_UNPACK_ALIGNMENT, 4);
         GL11C.glTexSubImage2D(GL11C.GL_TEXTURE_2D, 0, 0, 0, current.width, current.height,
                 GL12C.GL_BGRA, GL11C.GL_UNSIGNED_BYTE, current.upload);
+        displayedWidth = current.logicalWidth;
+        displayedHeight = current.logicalHeight;
+        repaintAttempts = 0;
         hasFrame = true;
         mipmapsDirty = true;
     }
@@ -240,21 +279,28 @@ public final class BrowserSurface implements AutoCloseable {
         if (browser != null) browser.setFocus(focused);
     }
 
+    private boolean hasCurrentViewport() {
+        var current = image;
+        return hasFrame && displayedWidth == current.logicalWidth && displayedHeight == current.logicalHeight;
+    }
+
     public void mouse(int action, int x, int y, int button, int modifiers) {
-        if (browser != null && hasFrame) browser.mouse(action, x, y, button, modifiers);
+        if (browser != null && (hasCurrentViewport() || action == MouseEvent.MOUSE_RELEASED)) {
+            browser.mouse(action, x, y, button, modifiers);
+        }
     }
 
     public void wheel(int x, int y, int steps) {
-        if (browser != null && hasFrame) browser.wheel(x, y, steps);
+        if (browser != null && hasCurrentViewport()) browser.wheel(x, y, steps);
     }
 
     public void key(int action, int code, char character, int modifiers) {
-        if (browser != null && hasFrame) browser.key(action, code, character, modifiers);
+        if (browser != null && hasCurrentViewport()) browser.key(action, code, character, modifiers);
     }
 
     /** Sends navigation keys whose GLFW events have no AWT scan code on Windows. */
     public void navigationKey(String name, int virtualKey, int modifiers, boolean pressed) {
-        if (browser == null || !hasFrame) return;
+        if (browser == null || !hasCurrentViewport()) return;
         var event = new JsonObject();
         boolean enter = name.equals("Enter");
         event.addProperty("type", pressed ? (enter ? "keyDown" : "rawKeyDown") : "keyUp");
@@ -286,15 +332,25 @@ public final class BrowserSurface implements AutoCloseable {
     }
 
     private static final class ImageBuffer {
+        private final int logicalWidth;
+        private final int logicalHeight;
+        private final int scale;
         private final int width;
         private final int height;
         private final byte[] pixels;
         private final ByteBuffer upload;
         private boolean pending;
 
-        ImageBuffer(int width, int height) {
-            this.width = width;
-            this.height = height;
+        ImageBuffer(int logicalWidth, int logicalHeight, int scale) {
+            if (scale <= 0 || logicalWidth <= 0 || logicalHeight <= 0
+                    || logicalWidth > MAX_TEXTURE_EDGE / scale || logicalHeight > MAX_TEXTURE_EDGE / scale) {
+                throw new IllegalArgumentException("Invalid browser viewport");
+            }
+            this.logicalWidth = logicalWidth;
+            this.logicalHeight = logicalHeight;
+            this.scale = scale;
+            width = logicalWidth * scale;
+            height = logicalHeight * scale;
             pixels = new byte[width * height * 4];
             upload = ByteBuffer.allocateDirect(pixels.length);
         }
