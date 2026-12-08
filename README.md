@@ -1,26 +1,46 @@
 # Inlay Web
 
-Клиентская библиотека для вывода Chromium на текстуру Minecraft 1.21.1. Поддерживает Fabric и NeoForge. Inlay Web — рабочее название проекта. В текущих JAR библиотека отображается как RetroConsole Web и использует ID `retroconsole_web`.
+A client-side library that renders Chromium into Minecraft textures. It supports Minecraft 1.21.1 on Fabric and NeoForge. The current JAR displays **RetroConsole Web** in the mod list and uses the ID `retroconsole_web`.
 
-Библиотека загружает JCEF по требованию, открывает локальную HTML-страницу, передаёт ей мышь и клавиатуру и публикует кадры как текстуру Minecraft. Телефон использует один и тот же кадр в GUI и на стекле предмета. Нативные компоненты и профиль Chromium находятся в `retroconsole-web/` внутри игрового экземпляра.
+Inlay Web starts JCEF on demand, sends mouse and keyboard input to local HTML pages, and exposes each browser surface as a texture. Pocket Slate uses the surface for its GUI and its in-hand screen. The native binaries and Chromium profile are stored in `retroconsole-web/` inside the Minecraft instance.
 
-## Сборка
+## Build and install
 
-Нужна Java 21. На Fabric также нужен Fabric API.
+Use Java 21. Fabric also requires Fabric API.
 
 ```powershell
 .\gradlew.bat remapJar
 .\gradlew.bat -p neoforge jar
 ```
 
-В Linux и macOS используй `./gradlew`. Готовый JAR Fabric находится в `build/libs/`, NeoForge — в `neoforge/build/libs/`. Установи JAR на клиент, который использует мод с веб-интерфейсом.
+On Linux and macOS, use `./gradlew`. Fabric JARs are written to `build/libs/` and NeoForge JARs to `neoforge/build/libs/`. Install the matching JAR on the client alongside the mod that embeds the web UI.
 
-## Текущий API
+## Example
 
-[BrowserSurface](src/main/java/com/retroconsoleweb/BrowserSurface.java) открывает локальную страницу через `openLocal`, рисует её в GUI через `draw` и возвращает область текстуры через `textureRegion`. Для текстуры в мире вызывай `updateTexture` перед отрисовкой. Передавай координаты ввода в пространстве исходной страницы и закрывай поверхность через `close`.
+The following example assumes your client has already extracted a bundled HTML page to a local `Path`. Create the surface on the Minecraft client thread when your screen opens.
 
-Текущий API предназначен для локального интерфейса мода. Для браузера с внешними страницами потребуется отдельный контекст без доступа к обработчикам Java локального интерфейса. Поддержка стриминговых сервисов зависит от кодеков, DRM и требований конкретного сервиса.
+```java
+import com.retroconsoleweb.BrowserSurface;
 
-## Интеграция с телефоном
+BrowserSurface surface = BrowserSurface.openLocal(page, 480, 270, 1, null);
+```
 
-При расположении рядом с репозиторием `pocket-slate` телефон автоматически находит JAR нужного загрузчика. Путь можно передать явно через Gradle-свойство `webJar` в проекте телефона.
+In your screen's render method, draw the surface with Minecraft's `GuiGraphics`. Close it when the screen is removed.
+
+```java
+surface.draw(graphics, left, top, 480, 270);
+```
+
+```java
+surface.close();
+```
+
+The last argument to `openLocal` is an optional asynchronous handler for messages from the local page. Use `ready()` and `failed()` to render loading and error states. For a texture in the world, call `updateTexture()` before drawing the region returned by `textureRegion()`. Convert mouse coordinates from the displayed rectangle to page coordinates before forwarding input.
+
+See [BrowserSurface](src/main/java/com/retroconsoleweb/BrowserSurface.java) for the full API. Pocket Slate's `PhoneBrowserSession` and `PhoneBrowserScreen` show how to manage browser lifetime and forward input in a complete mod.
+
+## Current scope
+
+The API serves local mod interfaces. Supporting external websites requires a separate browser context without the local Java message handler. Streaming support depends on the codecs, DRM, and requirements of each service.
+
+If Inlay Web and Pocket Slate are sibling checkouts, Pocket Slate finds the matching JAR automatically. For a different location, pass `-PwebJar=<absolute path>` to Pocket Slate's build.
