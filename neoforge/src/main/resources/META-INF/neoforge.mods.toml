@@ -5,7 +5,7 @@ license="All Rights Reserved"
 [[mods]]
 modId="retroconsole_web"
 version="${version}"
-displayName="RetroConsole Web"
+displayName="Inlay Web"
 description="An off-screen Chromium surface for Minecraft."
 displayTest="IGNORE_ALL_VERSION"
 

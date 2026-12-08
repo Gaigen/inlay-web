@@ -1,8 +1,8 @@
 # Inlay Web
 
-A client-side library that renders Chromium into Minecraft textures. It supports Minecraft 1.21.1 on Fabric and NeoForge. The current JAR displays **RetroConsole Web** in the mod list and uses the ID `retroconsole_web`.
+A client-side Chromium rendering library for Minecraft 1.21.1 on Fabric and NeoForge.
 
-Inlay Web starts JCEF on demand, sends mouse and keyboard input to local HTML pages, and exposes each browser surface as a texture. Pocket Slate uses the surface for its GUI and its in-hand screen. The native binaries and Chromium profile are stored in `retroconsole-web/` inside the Minecraft instance.
+Inlay Web starts JCEF on demand, sends mouse and keyboard input to local HTML pages, and exposes each browser surface as a texture. Pocket Slate uses the surface for its GUI and its in-hand screen. The native binaries and Chromium profile are stored in `inlay-web/` inside a new Minecraft instance. Existing installations continue using their existing profile.
 
 ## Build and install
 
@@ -20,8 +20,6 @@ On Linux and macOS, use `./gradlew`. Fabric JARs are written to `build/libs/` an
 The following example assumes your client has already extracted a bundled HTML page to a local `Path`. Create the surface on the Minecraft client thread when your screen opens.
 
 ```java
-import com.retroconsoleweb.BrowserSurface;
-
 BrowserSurface surface = BrowserSurface.openLocal(page, 480, 270, 1, null);
 ```
 

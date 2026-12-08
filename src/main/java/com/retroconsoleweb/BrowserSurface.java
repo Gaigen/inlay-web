@@ -68,7 +68,7 @@ public final class BrowserSurface implements AutoCloseable {
                     if (event.getWidth() != pixelWidth || event.getHeight() != pixelHeight
                             || pixels.remaining() != latestPixels.length) {
                         if (!sizeReported) {
-                            LoggerFactory.getLogger("retroconsole-web").warn("Chromium produced {}x{}, expected {}x{}",
+                            LoggerFactory.getLogger("inlay-web").warn("Chromium produced {}x{}, expected {}x{}",
                                     event.getWidth(), event.getHeight(), pixelWidth, pixelHeight);
                             sizeReported = true;
                         }
@@ -101,7 +101,7 @@ public final class BrowserSurface implements AutoCloseable {
 
     private void fail(Throwable problem) {
         failed = true;
-        LoggerFactory.getLogger("retroconsole-web").error("Could not open Chromium surface", problem);
+        LoggerFactory.getLogger("inlay-web").error("Could not open Chromium surface", problem);
     }
 
     public void draw(GuiGraphics graphics, int x, int y, int targetWidth, int targetHeight) {

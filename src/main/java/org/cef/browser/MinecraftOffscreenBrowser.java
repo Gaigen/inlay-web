@@ -24,6 +24,7 @@ import java.util.function.Function;
 /** Routes browser pixels to Minecraft instead of creating a second GL context. */
 public final class MinecraftOffscreenBrowser extends CefBrowser_N implements CefRenderHandler {
     private final Rectangle viewport;
+    private final String localUrl;
     private final int deviceScale;
     private volatile boolean documentReady;
     private final Function<String, CompletionStage<String>> messages;
@@ -33,6 +34,7 @@ public final class MinecraftOffscreenBrowser extends CefBrowser_N implements Cef
     public MinecraftOffscreenBrowser(CefClient client, String url, int width, int height, int deviceScale,
                                        Function<String, CompletionStage<String>> messages) {
         super(client, url, null, null, null, new CefBrowserSettings());
+        localUrl = url;
         viewport = new Rectangle(width, height);
         this.deviceScale = deviceScale;
         this.messages = messages;
@@ -76,8 +78,12 @@ public final class MinecraftOffscreenBrowser extends CefBrowser_N implements Cef
         return true;
     }
 
+    public boolean isLocalPage(String url) {
+        return localUrl.equals(url);
+    }
+
     public CompletionStage<String> handleLocalMessage(CefFrame frame, String request) {
-        if (messages == null || !frame.isMain() || !getUrl().equals(frame.getURL())) return null;
+        if (messages == null || !frame.isMain() || !isLocalPage(frame.getURL())) return null;
         return messages.apply(request);
     }
 

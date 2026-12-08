@@ -26,6 +26,8 @@ local.properties
 /neoforge/config/
 /neoforge/defaultconfigs/
 retroconsole-web/
+inlay-web/
+pocket-slate/
 saves/
 screenshots/
 logs/

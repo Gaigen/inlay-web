@@ -4,7 +4,7 @@ plugins {
 }
 
 version = mod_version
-base.archivesName = 'retroconsole-web'
+base.archivesName = 'inlay-web'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 sourceSets.main.java.srcDir 'src/fabric/java'
 
@@ -38,5 +38,5 @@ processResources {
 }
 
 tasks.named('remapJar') {
-    archiveFileName = "retroconsole-web-${version}+${minecraft_version}-fabric.jar"
+    archiveFileName = "inlay-web-${version}+${minecraft_version}-fabric.jar"
 }

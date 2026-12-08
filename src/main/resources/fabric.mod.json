@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "retroconsole_web",
   "version": "${version}",
-  "name": "RetroConsole Web",
+  "name": "Inlay Web",
   "environment": "client",
   "entrypoints": {
     "client": [

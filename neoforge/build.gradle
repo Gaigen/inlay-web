@@ -29,7 +29,7 @@ tasks.named('processResources') {
     }
 }
 
-base.archivesName = 'retroconsole-web'
+base.archivesName = 'inlay-web'
 sourceSets.main.java.srcDir '../src/main/java'
 
 configurations {
@@ -54,5 +54,5 @@ tasks.named('processResources') {
 }
 
 tasks.named('jar', Jar) {
-    archiveFileName = "retroconsole-web-${version}+${minecraftVersion}-neoforge.jar"
+    archiveFileName = "inlay-web-${version}+${minecraftVersion}-neoforge.jar"
 }
