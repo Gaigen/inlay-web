@@ -37,6 +37,9 @@ processResources {
     }
 }
 
+apply from: 'gradle/packaged-runtime.gradle'
+def runtimeSuffix = providers.gradleProperty('inlayWindowsRuntimeDir').isPresent() ? '-windows-x64' : ''
+
 tasks.named('remapJar') {
-    archiveFileName = "inlay-web-${version}+${minecraft_version}-fabric.jar"
+    archiveFileName = "inlay-web-${version}+${minecraft_version}${runtimeSuffix}-fabric.jar"
 }

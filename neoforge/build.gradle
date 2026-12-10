@@ -53,6 +53,9 @@ tasks.named('processResources') {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
+apply from: '../gradle/packaged-runtime.gradle'
+def runtimeSuffix = providers.gradleProperty('inlayWindowsRuntimeDir').isPresent() ? '-windows-x64' : ''
+
 tasks.named('jar', Jar) {
-    archiveFileName = "inlay-web-${version}+${minecraftVersion}-neoforge.jar"
+    archiveFileName = "inlay-web-${version}+${minecraftVersion}${runtimeSuffix}-neoforge.jar"
 }

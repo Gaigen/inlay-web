@@ -1,7 +1,10 @@
 package org.cef.browser;
 
+import com.retroconsoleweb.BrowserSurface;
+import com.retroconsoleweb.BrowserSurface.HttpAuthChallenge;
 import org.cef.CefBrowserSettings;
 import org.cef.CefClient;
+import org.cef.callback.CefAuthCallback;
 import org.cef.callback.CefDragData;
 import org.cef.handler.CefRenderHandler;
 import org.cef.handler.CefScreenInfo;
@@ -14,7 +17,9 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
+import java.net.URI;
 import java.nio.ByteBuffer;
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -25,9 +30,16 @@ import java.util.function.Function;
 public final class MinecraftOffscreenBrowser extends CefBrowser_N implements CefRenderHandler {
     private volatile Viewport viewport;
     private volatile LoadState loadState;
+    private volatile String pageTitle = "";
     private volatile boolean fullscreen;
+    private volatile double webZoom = 1;
     private final CefRequestContext context;
+    private final boolean httpAuth;
+    private String navigationOrigin;
+    private PendingAuth pendingAuth;
+    private boolean authClosed;
     private final String localUrl;
+    private volatile byte[] localDocument;
     private volatile boolean documentReady;
     private final Function<String, CompletionStage<String>> messages;
     private final Canvas inputSource = new Canvas();
@@ -40,7 +52,14 @@ public final class MinecraftOffscreenBrowser extends CefBrowser_N implements Cef
 
     public MinecraftOffscreenBrowser(CefClient client, String url, int width, int height, int deviceScale,
                                        Function<String, CompletionStage<String>> messages, CefRequestContext context) {
+        this(client, url, width, height, deviceScale, messages, context, false);
+    }
+
+    public MinecraftOffscreenBrowser(CefClient client, String url, int width, int height, int deviceScale,
+                                       Function<String, CompletionStage<String>> messages, CefRequestContext context,
+                                       boolean httpAuth) {
         super(client, url, context, null, null, new CefBrowserSettings());
+        this.httpAuth = httpAuth;
         this.context = context;
         this.localUrl = url;
         this.loadState = new LoadState(url, true, false);
@@ -108,12 +127,26 @@ public final class MinecraftOffscreenBrowser extends CefBrowser_N implements Cef
         Rectangle bounds() { return new Rectangle(width, height); }
     }
 
+    public void setPageTitle(String title) { pageTitle = title; }
+
+    public String pageTitle() { return pageTitle; }
+
     public void setFullscreen(boolean fullscreen) {
         this.fullscreen = fullscreen;
     }
 
     public boolean isFullscreen() {
         return fullscreen;
+    }
+
+    public void setWebZoom(double factor) {
+        if (webZoom == factor) return;
+        webZoom = factor;
+        applyWebZoom();
+    }
+
+    public void applyWebZoom() {
+        setZoomLevel(Math.log(webZoom) / Math.log(1.2));
     }
 
     public void updateLoad(String url, boolean loading, boolean error) {
@@ -126,7 +159,53 @@ public final class MinecraftOffscreenBrowser extends CefBrowser_N implements Cef
 
     public record LoadState(String url, boolean loading, boolean error) {}
 
+    public void beginNavigation(String url) {
+        if (!httpAuth) return;
+        PendingAuth previous;
+        synchronized (this) {
+            navigationOrigin = httpsOrigin(url);
+            previous = pendingAuth;
+            pendingAuth = null;
+        }
+        if (previous != null) previous.callback().cancel();
+    }
+
+    public synchronized boolean requestHttpAuth(String url, CefAuthCallback callback) {
+        if (!httpAuth || authClosed || pendingAuth != null || navigationOrigin == null
+                || !navigationOrigin.equals(httpsOrigin(url))) return false;
+        pendingAuth = new PendingAuth(new HttpAuthChallenge(navigationOrigin), callback);
+        return true;
+    }
+
+    public synchronized HttpAuthChallenge httpAuthChallenge() {
+        return pendingAuth == null ? null : pendingAuth.challenge();
+    }
+
+    public void answerHttpAuth(HttpAuthChallenge challenge, String username, String password) {
+        CefAuthCallback callback;
+        synchronized (this) {
+            if (pendingAuth == null || pendingAuth.challenge() != challenge) return;
+            callback = pendingAuth.callback();
+            pendingAuth = null;
+        }
+        if (username == null) callback.cancel();
+        else callback.Continue(username, password);
+    }
+
+    private static String httpsOrigin(String url) {
+        if (!BrowserSurface.isWebAddress(url)) return null;
+        URI address = URI.create(url);
+        int port = address.getPort();
+        return "https://" + address.getHost().toLowerCase(Locale.ROOT) + (port == -1 || port == 443 ? "" : ":" + port);
+    }
+
+    private record PendingAuth(HttpAuthChallenge challenge, CefAuthCallback callback) {}
+
     public void closeSurface() {
+        synchronized (this) {
+            authClosed = true;
+        }
+        beginNavigation("about:blank");
         close(true);
         if (context != null) context.dispose();
     }
@@ -134,6 +213,10 @@ public final class MinecraftOffscreenBrowser extends CefBrowser_N implements Cef
     public boolean isLocalPage(String url) {
         return localUrl.equals(url);
     }
+
+    public void setLocalDocument(byte[] document) { localDocument = document; }
+
+    public byte[] localDocument() { return localDocument; }
 
     public CompletionStage<String> handleLocalMessage(CefFrame frame, String request) {
         if (messages == null || !frame.isMain() || !isLocalPage(frame.getURL())) return null;

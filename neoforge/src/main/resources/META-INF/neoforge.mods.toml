@@ -6,7 +6,8 @@ license="All Rights Reserved"
 modId="retroconsole_web"
 version="${version}"
 displayName="Inlay Web"
-description="An off-screen Chromium surface for Minecraft."
+description="A client library that renders Chromium pages to Minecraft textures."
+authors="Gaigen"
 displayTest="IGNORE_ALL_VERSION"
 
 [[dependencies.retroconsole_web]]

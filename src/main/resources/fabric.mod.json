@@ -3,6 +3,8 @@
   "id": "retroconsole_web",
   "version": "${version}",
   "name": "Inlay Web",
+  "description": "A client library that renders Chromium pages to Minecraft textures.",
+  "authors": ["Gaigen"],
   "environment": "client",
   "entrypoints": {
     "client": [

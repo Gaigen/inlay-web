@@ -18,6 +18,7 @@ import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.net.URI;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -47,7 +48,7 @@ public final class BrowserSurface implements AutoCloseable {
     private String pendingUrl = "about:blank";
 
     private BrowserSurface(String localUrl, int width, int height, int deviceScale,
-                           Function<String, CompletionStage<String>> messages) {
+                           Function<String, CompletionStage<String>> messages, boolean httpAuth, byte[] document) {
         this.localUrl = localUrl;
         image = new ImageBuffer(width, height, deviceScale);
 
@@ -62,7 +63,8 @@ public final class BrowserSurface implements AutoCloseable {
                 var current = image;
                 var context = localUrl == null ? CefRequestContext.createContext(null) : null;
                 browser = new MinecraftOffscreenBrowser(client, localUrl == null ? pendingUrl : localUrl,
-                        current.logicalWidth, current.logicalHeight, current.scale, messages, context);
+                        current.logicalWidth, current.logicalHeight, current.scale, messages, context, httpAuth);
+                if (document != null) browser.setLocalDocument(document);
                 browser.addOnPaintListener(event -> {
                     var frame = image;
                     var pixels = event.getRenderedFrame().duplicate();
@@ -82,12 +84,46 @@ public final class BrowserSurface implements AutoCloseable {
 
     public static BrowserSurface openLocal(Path page, int width, int height, int deviceScale,
                                            Function<String, CompletionStage<String>> messages) {
-        return new BrowserSurface(page.toAbsolutePath().normalize().toUri().toASCIIString(), width, height, deviceScale, messages);
+        return new BrowserSurface(page.toAbsolutePath().normalize().toUri().toASCIIString(), width, height, deviceScale, messages, false, null);
+    }
+
+    /**
+     * Serves bundled HTML from its app's HTTPS origin in Chromium. The main document stays local,
+     * while subresources use normal browser networking and referer policies.
+     */
+    public static BrowserSurface openDocument(String origin, String html, int width, int height, int deviceScale,
+                                              Function<String, CompletionStage<String>> messages) {
+        var uri = URI.create(origin);
+        if (!isWebAddress(origin) || uri.getPort() != -1 || !"/".equals(uri.getRawPath())
+                || uri.getRawQuery() != null || uri.getRawFragment() != null) {
+            throw new IllegalArgumentException("Expected an HTTPS origin ending in '/'");
+        }
+        return new BrowserSurface(origin, width, height, deviceScale, messages, false, html.getBytes(StandardCharsets.UTF_8));
     }
 
     /** Opens a session-only web page with its own Chromium request context and no Java message bridge. */
     public static BrowserSurface openWeb(int width, int height) {
-        return new BrowserSurface(null, width, height, 1, null);
+        return openWeb(width, height, false);
+    }
+
+    /** Enables HTTP authentication for a web surface whose owner can present a trusted login form. */
+    public static BrowserSurface openWeb(int width, int height, boolean httpAuth) {
+        return new BrowserSurface(null, width, height, 1, null, httpAuth, null);
+    }
+
+    /** A pending login challenge owned by this surface. Pass this exact object when responding. */
+    public record HttpAuthChallenge(String origin) {}
+
+    public HttpAuthChallenge httpAuthChallenge() {
+        return browser == null ? null : browser.httpAuthChallenge();
+    }
+
+    public void answerHttpAuth(HttpAuthChallenge challenge, String username, String password) {
+        if (browser != null) browser.answerHttpAuth(challenge, username, password);
+    }
+
+    public void cancelHttpAuth(HttpAuthChallenge challenge) {
+        if (browser != null) browser.answerHttpAuth(challenge, null, null);
     }
 
     public static boolean isWebAddress(String url) {
@@ -103,7 +139,10 @@ public final class BrowserSurface implements AutoCloseable {
     public boolean navigate(String url) {
         if (localUrl != null || closed || failed || !isWebAddress(url)) return false;
         pendingUrl = url;
-        if (browser != null) browser.loadURL(url);
+        if (browser != null) {
+            browser.beginNavigation(url);
+            browser.loadURL(url);
+        }
         return true;
     }
 
@@ -111,6 +150,11 @@ public final class BrowserSurface implements AutoCloseable {
         if (browser == null) return new WebState(pendingUrl, !failed && !closed, failed, false, false);
         var load = browser.loadState();
         return new WebState(load.url(), load.loading(), load.error(), browser.canGoBack(), browser.canGoForward());
+    }
+
+    /** The web document's display title as reported by Chromium. */
+    public String pageTitle() {
+        return localUrl == null && browser != null ? browser.pageTitle() : "";
     }
 
     /** Whether the web document has entered Chromium's fullscreen mode. */
@@ -138,6 +182,14 @@ public final class BrowserSurface implements AutoCloseable {
         if (localUrl == null && browser != null) browser.reload();
     }
 
+    /** Changes the page scale without changing the backing texture or pointer coordinates. */
+    public void setWebZoom(double factor) {
+        if (!Double.isFinite(factor) || factor < 0.25 || factor > 5) {
+            throw new IllegalArgumentException("Invalid web zoom factor");
+        }
+        if (localUrl == null && !closed && browser != null) browser.setWebZoom(factor);
+    }
+
     public void resizeWeb(int width, int height) {
         resizeWeb(width, height, image.scale);
     }
@@ -151,6 +203,11 @@ public final class BrowserSurface implements AutoCloseable {
     public void resizeScale(int deviceScale) {
         var current = image;
         resize(current.logicalWidth, current.logicalHeight, deviceScale);
+    }
+
+    /** Resizes the laid-out page and backing texture without navigating or recreating the document. */
+    public void resizeViewport(int width, int height, int deviceScale) {
+        resize(width, height, deviceScale);
     }
 
     private void resize(int width, int height, int deviceScale) {
@@ -175,8 +232,19 @@ public final class BrowserSurface implements AutoCloseable {
 
     public record WebState(String url, boolean loading, boolean error, boolean canGoBack, boolean canGoForward) {}
 
+    /** Drops the previous texture frame and requests a repaint of the current page. */
+    public void invalidateFrame() {
+        var current = image;
+        synchronized (current) {
+            current.pending = false;
+        }
+        hasFrame = false;
+        repaintAttempts = 6;
+        nextRepaint = 0;
+    }
+
     public boolean ready() {
-        return hasFrame;
+        return !closed && hasFrame && texture != null && texture.getPixels() != null;
     }
 
     public boolean failed() {
@@ -190,7 +258,7 @@ public final class BrowserSurface implements AutoCloseable {
 
     public void draw(GuiGraphics graphics, int x, int y, int targetWidth, int targetHeight) {
         updateTexture();
-        if (!hasFrame) return;
+        if (!ready()) return;
 
         if (worldFiltering) {
             texture.setFilter(true, false);
@@ -214,7 +282,7 @@ public final class BrowserSurface implements AutoCloseable {
     /** Returns the current opaque page region for use on an in-world surface. */
     public TextureRegion textureRegion(int x, int y, int width, int height) {
         updateTexture();
-        if (closed || !hasFrame) return null;
+        if (!ready()) return null;
         if (mipmapsDirty) {
             RenderSystem.bindTextureForSetup(texture.getId());
             // Three levels cover the reduced in-world screen without mipmapping the full-size UI.
@@ -324,6 +392,7 @@ public final class BrowserSurface implements AutoCloseable {
     public void close() {
         if (closed) return;
         closed = true;
+        hasFrame = false;
         if (browser != null) {
             browser.closeSurface();
             browser = null;

@@ -2,9 +2,15 @@
 
 A client-side Chromium rendering library for Minecraft 1.21.1 on Fabric and NeoForge.
 
-Inlay Web starts JCEF on demand, sends mouse and keyboard input to local HTML pages, and exposes each browser surface as a texture. Pocket Slate uses the surface for its GUI and its in-hand screen. The native binaries and Chromium profile are stored in `inlay-web/` inside a new Minecraft instance. Existing installations continue using their existing profile.
+Embed a local HTML interface or an HTTPS page in a Minecraft GUI, item or block. Inlay Web starts JCEF on demand, forwards input and exposes each browser surface as a texture. Pocket Slate uses it for the expanded phone interface and the display rendered in the player's hands.
 
-## Build and install
+## Install
+
+Install the matching Inlay Web JAR on the **client** alongside the mod that embeds the web UI. Use Java 21. Fabric also requires Fabric API. Native binaries and browser profiles live in `inlay-web/` inside the Minecraft instance.
+
+On Windows x64, an Inlay Web build with a runtime catalog lets an app offer a one-time Chromium download. The library checks the archive's size and SHA-256, installs it under `inlay-web/runtime-downloaded/<sha256>/` and reuses it on later launches.
+
+## Build
 
 Use Java 21. Fabric also requires Fabric API.
 
@@ -13,7 +19,7 @@ Use Java 21. Fabric also requires Fabric API.
 .\gradlew.bat -p neoforge jar
 ```
 
-On Linux and macOS, use `./gradlew`. Fabric JARs are written to `build/libs/` and NeoForge JARs to `neoforge/build/libs/`. Install the matching JAR on the client alongside the mod that embeds the web UI.
+On Linux and macOS, use `./gradlew`. Fabric JARs are written to `build/libs/` and NeoForge JARs to `neoforge/build/libs/`.
 
 ## Example
 
@@ -37,12 +43,26 @@ The last argument to `openLocal` is an optional asynchronous handler for message
 
 See [BrowserSurface](src/main/java/com/retroconsoleweb/BrowserSurface.java) for the full API. Pocket Slate's `PhoneBrowserSession` and `PhoneBrowserScreen` show how to manage browser lifetime and forward input in a complete mod.
 
+Use `BrowserSurface.openDocument(origin, html, width, height, scale, messages)` to give bundled HTML a stable HTTPS app origin. Inlay Web serves the main document from memory and Chromium loads remote subresources with normal browser security and referer policies. Supply an app-specific origin ending in `/` and trusted HTML bundled with your mod. Use `resizeViewport` to change layout dimensions without restarting the document.
+
 ## Web pages
 
 Use `BrowserSurface.openWeb(width, height)` for a single HTTPS viewport. Use `navigate`, `goBack`, `goForward`, `reload`, and `webState` to build navigation controls. Call `resizeWeb` when the viewport changes to keep the current page and back/forward history.
 
-Each web surface uses a temporary Chromium request context. It has no local page message handler. Draw it on the owning client and close the surface when the tab ends. The shipped client cancels pop-ups and downloads.
+Each web surface uses a temporary Chromium request context. It has no local page message handler. Draw it on the owning client and close the surface when the tab ends. The client opens HTTPS links clicked in the main document in the same tab when they target a new one. Scripted popups and downloads are blocked. Use the opt-in `openWeb(width, height, true)` overload if your client can display a trusted form for HTTP authentication. Read the pending challenge with `httpAuthChallenge()` and answer or cancel that exact challenge through the surface. Challenges from a different origin and proxy challenges are declined.
 
-Streaming support depends on the codecs, DRM, and requirements of each service.
+Streaming support depends on the codecs, DRM, and requirements of each service. The default JCEF runtime supports WebM. MP4 streams that require H.264 and AAC need a runtime built with those codecs.
+
+## Native runtime distribution
+
+To build a small JAR with this download enabled, pass `-PinlayWindowsRuntimeCatalog=<absolute path to properties file>` to `remapJar` on Fabric or to `-p neoforge jar` on NeoForge. The file pins `url`, `size` in bytes and `sha256` for one Windows x64 runtime ZIP. Use a versioned HTTPS URL for distribution. Local previews can use a pinned loopback HTTP URL. Supply a complete compatible JCEF runtime and its notices. A build without a download catalog keeps the standard JCEF startup path.
+
+For local testing with a bundled runtime, pass `-PinlayWindowsRuntimeDir=<absolute directory>` instead. The bundled variant extracts into `inlay-web/runtime-bundled/`.
+
+For manual testing on Windows x64, place a complete native distribution in `inlay-web/runtime/` inside the game directory. Inlay Web checks for required files such as `jcef.dll`, `libcef.dll`, the helper, resources, and locales. For a custom directory or other platforms, pass `-Dinlay.web.runtime.path=<absolute directory>` as a Minecraft JVM argument. The explicit path takes precedence over a complete profile folder, followed by a prepared download or bundled runtime on Windows x64. The runtime must match the pinned JCEF API, operating system, and Java architecture. New installations use `inlay-web/profile-custom-runtime/` for these runtimes.
 
 If Inlay Web and Pocket Slate are sibling checkouts, Pocket Slate finds the matching JAR automatically. For a different location, pass `-PwebJar=<absolute path>` to Pocket Slate's build.
+
+## Credits
+
+Inlay Web is developed by **Gaigen** and uses Chromium through JCEF and JCEFMaven.
