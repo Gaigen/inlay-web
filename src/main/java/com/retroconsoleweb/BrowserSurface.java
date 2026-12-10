@@ -53,7 +53,7 @@ public final class BrowserSurface implements AutoCloseable {
         image = new ImageBuffer(width, height, deviceScale);
 
         RetroConsoleWeb.runtime(localUrl != null).whenComplete((client, failure) -> Minecraft.getInstance().execute(() -> {
-            if (closed) return;
+            if (closed || RetroConsoleWeb.isShuttingDown()) return;
             if (failure != null) {
                 fail(failure);
                 return;

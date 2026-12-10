@@ -1,6 +1,7 @@
 package com.retroconsoleweb;
 
 import me.friwi.jcefmaven.CefAppBuilder;
+import me.friwi.jcefmaven.MavenCefAppHandlerAdapter;
 import net.minecraft.client.Minecraft;
 import org.cef.CefApp;
 import org.cef.CefClient;
@@ -31,12 +32,16 @@ import org.cef.network.CefRequest;
 import org.cef.network.CefResponse;
 import org.slf4j.LoggerFactory;
 
+import java.awt.EventQueue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public final class RetroConsoleWeb {
     private static final String DEFAULT_RUNTIME = "jcef-152.0.6";
@@ -67,16 +72,43 @@ public final class RetroConsoleWeb {
             })();
             """;
     private static CompletableFuture<Clients> runtime;
+    private static volatile boolean shuttingDown;
 
     private RetroConsoleWeb() {}
 
-    public static synchronized void shutdown() {
-        if (runtime != null) {
-            runtime.thenAccept(ignored -> CefApp.getInstance().dispose());
+    public static void shutdown() {
+        CompletableFuture<Clients> current;
+        synchronized (RetroConsoleWeb.class) {
+            if (shuttingDown) return;
+            shuttingDown = true;
+            current = runtime;
+        }
+        if (current == null) return;
+
+        // Calling dispose on CEF's UI thread can close browsers inline while JCEF iterates its client list.
+        var finished = current.thenComposeAsync(clients -> {
+            clients.app.dispose();
+            return clients.terminated;
+        });
+        // CEF closes its browsers and message loop asynchronously on the AWT thread.
+        if (EventQueue.isDispatchThread()) return;
+        try {
+            finished.get(8, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException problem) {
+            LOGGER.warn("Chromium did not finish shutting down", problem);
         }
     }
 
+    static boolean isShuttingDown() {
+        return shuttingDown;
+    }
+
     static synchronized CompletableFuture<CefClient> runtime(boolean local) {
+        if (shuttingDown) {
+            return CompletableFuture.failedFuture(new IllegalStateException("Chromium is shutting down"));
+        }
         if (runtime == null) {
             if (ChromiumRuntime.needsPreparation()) {
                 return CompletableFuture.failedFuture(new IllegalStateException("Chromium setup requires confirmation"));
@@ -101,6 +133,13 @@ public final class RetroConsoleWeb {
                 folder = previous;
             }
             var builder = new CefAppBuilder();
+            var terminated = new CompletableFuture<Void>();
+            builder.setAppHandler(new MavenCefAppHandlerAdapter() {
+                @Override
+                public void stateHasChanged(CefApp.CefAppState state) {
+                    if (state == CefApp.CefAppState.TERMINATED) terminated.complete(null);
+                }
+            });
             Path customRuntime = runtimeDirectory(installedRuntime, installFolder.resolve("runtime-bundled"));
             Path profile = folder.resolve("profile");
             if (customRuntime == null) {
@@ -124,7 +163,7 @@ public final class RetroConsoleWeb {
             configure(local, true);
             configure(web, false);
             addLocalBridge(local);
-            return new Clients(local, web);
+            return new Clients(app, local, web, terminated);
         } catch (Exception | LinkageError error) {
             throw new IllegalStateException("Could not start Chromium", error);
         }
@@ -309,7 +348,7 @@ public final class RetroConsoleWeb {
                 new CefMessageRouter.CefMessageRouterConfig("retroConsoleQuery", "retroConsoleCancel"), handler));
     }
 
-    private record Clients(CefClient local, CefClient web) {}
+    private record Clients(CefApp app, CefClient local, CefClient web, CompletableFuture<Void> terminated) {}
 
     private static final class DocumentResource extends CefResourceHandlerAdapter {
         private final byte[] document;
