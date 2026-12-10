@@ -53,6 +53,7 @@ tasks.named('processResources') {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
+ext.defaultWindowsRuntimeCatalog = file('../gradle/windows-x64.properties')
 apply from: '../gradle/packaged-runtime.gradle'
 def runtimeSuffix = providers.gradleProperty('inlayWindowsRuntimeDir').isPresent() ? '-windows-x64' : ''
 

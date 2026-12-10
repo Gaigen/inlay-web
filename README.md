@@ -8,7 +8,7 @@ Embed a local HTML interface or an HTTPS page in a Minecraft GUI, item or block.
 
 Install the matching Inlay Web JAR on the **client** alongside the mod that embeds the web UI. Use Java 21. Fabric also requires Fabric API. Native binaries and browser profiles live in `inlay-web/` inside the Minecraft instance.
 
-On Windows x64, an Inlay Web build with a runtime catalog lets an app offer a one-time Chromium download. The library checks the archive's size and SHA-256, installs it under `inlay-web/runtime-downloaded/<sha256>/` and reuses it on later launches.
+On Windows x64, an app can offer a one-time Chromium download from the [Inlay Web runtime repository](https://github.com/Gaigen/inlay-web-runtime/releases). The library checks the archive's size and SHA-256, installs it under `inlay-web/runtime-downloaded/<sha256>/` and reuses it on later launches.
 
 ## Build
 
@@ -55,7 +55,7 @@ Streaming support depends on the codecs, DRM, and requirements of each service. 
 
 ## Native runtime distribution
 
-To build a small JAR with this download enabled, pass `-PinlayWindowsRuntimeCatalog=<absolute path to properties file>` to `remapJar` on Fabric or to `-p neoforge jar` on NeoForge. The file pins `url`, `size` in bytes and `sha256` for one Windows x64 runtime ZIP. Use a versioned HTTPS URL for distribution. Local previews can use a pinned loopback HTTP URL. Supply a complete compatible JCEF runtime and its notices. A build without a download catalog keeps the standard JCEF startup path.
+Both loader builds embed the [Windows x64 download catalog](gradle/windows-x64.properties). It pins the versioned HTTPS URL, size in bytes and SHA-256 for the ZIP containing Chromium and its notices. Other platforms use the standard JCEF startup path. To test a different catalog, pass `-PinlayWindowsRuntimeCatalog=<absolute path to properties file>` to the build. A local preview can use a pinned loopback HTTP URL.
 
 For local testing with a bundled runtime, pass `-PinlayWindowsRuntimeDir=<absolute directory>` instead. The bundled variant extracts into `inlay-web/runtime-bundled/`.
 

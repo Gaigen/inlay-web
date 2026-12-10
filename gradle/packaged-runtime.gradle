@@ -2,11 +2,12 @@ import java.security.MessageDigest
 
 def nativeDirectory = providers.gradleProperty('inlayWindowsRuntimeDir')
 def runtimeCatalog = providers.gradleProperty('inlayWindowsRuntimeCatalog')
-if (runtimeCatalog.isPresent()) {
-    if (nativeDirectory.isPresent()) {
-        throw new GradleException('Choose either a runtime catalog or a bundled runtime.')
-    }
-    def catalog = file(runtimeCatalog.get())
+if (runtimeCatalog.isPresent() && nativeDirectory.isPresent()) {
+    throw new GradleException('Choose either a runtime catalog or a bundled runtime.')
+}
+
+if (!nativeDirectory.isPresent()) {
+    def catalog = runtimeCatalog.isPresent() ? file(runtimeCatalog.get()) : defaultWindowsRuntimeCatalog
     if (!catalog.isFile()) throw new GradleException("Missing Inlay Web runtime catalog: ${catalog}")
     tasks.named('processResources') {
         from(catalog) {
@@ -30,7 +31,7 @@ def runtimeArchive = tasks.register('packageWindowsRuntime', Zip) {
     archiveFileName = 'windows-x64.zip'
     destinationDirectory = packageDirectory
     from(runtimeDirectory) {
-        include '*.dll', '*.exe', '*.dat', '*.pak', '*.bin', '*.json', 'locales/**', '*LICENSE*', '*NOTICE*'
+        include '*.dll', '*.exe', '*.dat', '*.pak', '*.bin', '*.json', 'locales/**', 'licenses/**', '*LICENSE*', '*NOTICE*', '*CREDITS*'
     }
     preserveFileTimestamps = false
     reproducibleFileOrder = true
