@@ -127,7 +127,19 @@ public final class ChromiumRuntime {
         return Minecraft.getInstance().gameDirectory.toPath().toAbsolutePath().normalize();
     }
 
-    private static Path cache() { return gameDirectory().resolve("inlay-web/runtime-downloaded"); }
+    private static Path cache() {
+        Path instanceCache = gameDirectory().resolve("inlay-web/runtime-downloaded");
+        if (instanceCache.resolve(DOWNLOAD.sha256).resolve("d3dcompiler_47.dll").toString().length() < 240) {
+            return instanceCache;
+        }
+
+        // CEF and the Windows native loader still have path-length limits under deep launcher profiles.
+        String localAppData = System.getenv("LOCALAPPDATA");
+        Path userCache = localAppData == null || localAppData.isBlank()
+                ? Path.of(System.getProperty("user.home"), "AppData", "Local")
+                : Path.of(localAppData);
+        return userCache.resolve("InlayWeb").resolve("chromium");
+    }
 
     private static Path destination() { return cache().resolve(DOWNLOAD.sha256); }
 

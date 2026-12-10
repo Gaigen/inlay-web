@@ -8,7 +8,7 @@ Embed a local HTML interface or an HTTPS page in a Minecraft GUI, item or block.
 
 Install the matching Inlay Web JAR on the **client** alongside the mod that embeds the web UI. Use Java 21. Fabric also requires Fabric API. Native binaries and browser profiles live in `inlay-web/` inside the Minecraft instance.
 
-On Windows x64, an app can offer a one-time Chromium download from the [Inlay Web runtime repository](https://github.com/Gaigen/inlay-web-runtime/releases). The library checks the archive's size and SHA-256, installs it under `inlay-web/runtime-downloaded/<sha256>/` and reuses it on later launches.
+On Windows x64, an app can offer a one-time Chromium download from the [Inlay Web runtime repository](https://github.com/Gaigen/inlay-web-runtime/releases). The library checks the archive's size and SHA-256, installs it under `inlay-web/runtime-downloaded/<sha256>/` and reuses it on later launches. For long instance paths, Windows uses the shorter per-user cache at `%LOCALAPPDATA%/InlayWeb/chromium/<sha256>/`. Browser profiles still live in the instance.
 
 ## Build
 
