@@ -6,7 +6,9 @@ license="All Rights Reserved"
 modId="retroconsole_web"
 version="${version}"
 displayName="Inlay Web"
-description="A client library that renders Chromium pages to Minecraft textures."
+description="A client library that renders Chromium pages to Minecraft textures and forwards keyboard and mouse input."
+logoFile="inlay-web-icon.png"
+logoBlur=false
 authors="Gaigen"
 displayTest="IGNORE_ALL_VERSION"
 

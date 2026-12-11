@@ -3,7 +3,9 @@
   "id": "retroconsole_web",
   "version": "${version}",
   "name": "Inlay Web",
-  "description": "A client library that renders Chromium pages to Minecraft textures.",
+  "description": "A client library that renders Chromium pages to Minecraft textures and forwards keyboard and mouse input.",
+  "license": "All Rights Reserved",
+  "icon": "inlay-web-icon.png",
   "authors": ["Gaigen"],
   "environment": "client",
   "entrypoints": {
@@ -13,7 +15,7 @@
   },
   "depends": {
     "fabricloader": ">=0.16.0",
-    "minecraft": "~1.21.1",
+    "minecraft": "1.21.1",
     "java": ">=21",
     "fabric-api": "*"
   }

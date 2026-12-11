@@ -10,6 +10,10 @@ Install the matching Inlay Web JAR on the **client** alongside the mod that embe
 
 On Windows x64, an app can offer a one-time Chromium download from the [Inlay Web runtime repository](https://github.com/Gaigen/inlay-web-runtime/releases). The library checks the archive's size and SHA-256, installs it under `inlay-web/runtime-downloaded/<sha256>/` and reuses it on later launches. For long instance paths, Windows uses the shorter per-user cache at `%LOCALAPPDATA%/InlayWeb/chromium/<sha256>/`. Browser profiles still live in the instance.
 
+## Configuration
+
+The embedding mod controls browser surfaces. Inlay Web has no crafting recipes or in-game settings of its own. Use the JVM argument `-Dinlay.web.runtime.path=<absolute directory>` for a custom native installation. See [native runtime distribution](#native-runtime-distribution) for storage paths and build-time options.
+
 ## Build
 
 Use Java 21. Fabric also requires Fabric API.
@@ -65,4 +69,4 @@ If Inlay Web and Pocket Slate are sibling checkouts, Pocket Slate finds the matc
 
 ## Credits
 
-Inlay Web is developed by **Gaigen** and uses Chromium through JCEF and JCEFMaven.
+Inlay Web is developed by **Gaigen**. It uses Chromium through [JCEF](https://bitbucket.org/chromiumembedded/java-cef/) and [JCEFMaven](https://github.com/jcefmaven/jcefmaven). The JAR includes the [JCEFMaven Apache-2.0 license](src/main/resources/META-INF/licenses/jcefmaven-152.0.6-apache-2.0.txt) and the JCEF license. The separate Chromium runtime archive includes the native component notices.
