@@ -1,0 +1,57 @@
+name: Build and publish release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Validate release version
+        id: version
+        shell: bash
+        run: |
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          minecraft=$(sed -n 's/^minecraft_version=//p' gradle.properties)
+          test -n "$version" && test -n "$minecraft"
+          test "$GITHUB_REF_NAME" = "v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "minecraft=$minecraft" >> "$GITHUB_OUTPUT"
+      - name: Build Fabric and NeoForge JARs
+        shell: bash
+        run: |
+          ./gradlew --no-daemon remapJar
+          ./gradlew --no-daemon -p neoforge jar
+      - name: Publish both loaders
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          MINECRAFT: ${{ steps.version.outputs.minecraft }}
+        run: |
+          fabric="build/libs/inlay-web-$VERSION+$MINECRAFT-fabric.jar"
+          neoforge="neoforge/build/libs/inlay-web-$VERSION+$MINECRAFT-neoforge.jar"
+          sha256sum "$fabric" "$neoforge" | sed -E 's#(  ).*/#\1#' > SHA256SUMS.txt
+
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$fabric" "$neoforge" SHA256SUMS.txt --clobber
+          else
+            flags=()
+            if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+            gh release create "$GITHUB_REF_NAME" "$fabric" "$neoforge" SHA256SUMS.txt \
+              --verify-tag --title "Inlay Web $VERSION" "${flags[@]}" \
+              --notes-from-tag
+          fi
