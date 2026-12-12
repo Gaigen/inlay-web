@@ -1,12 +1,18 @@
 # Inlay Web
 
-A client-side Chromium rendering library for Minecraft 1.21.1 on Fabric and NeoForge.
+A client-side Chromium rendering library for Minecraft.
 
 Embed a local HTML interface or an HTTPS page in a Minecraft GUI, item or block. Inlay Web starts JCEF on demand, forwards input and exposes each browser surface as a texture. Pocket Slate uses it for the expanded phone interface and the display rendered in the player's hands.
 
 ## Install
 
-Install the matching Inlay Web JAR on the **client** alongside the mod that embeds the web UI. Use Java 21. Fabric also requires Fabric API. Native binaries and browser profiles live in `inlay-web/` inside the Minecraft instance.
+| Minecraft | Java | Loaders | Download |
+| --- | --- | --- | --- |
+| 1.20.1 | 17 | Fabric, Forge | [0.1.0-probe.24](https://github.com/Gaigen/inlay-web/releases/tag/v0.1.0-probe.24-mc1.20.1) |
+| 1.21.1 | 21 | Fabric, NeoForge | [0.1.0-probe.24](https://github.com/Gaigen/inlay-web/releases/tag/v0.1.0-probe.24) |
+| 26.1.2 | 25 | Fabric, NeoForge | [0.1.0-probe.24](https://github.com/Gaigen/inlay-web/releases/tag/v0.1.0-probe.24-mc26.1.2) |
+
+Install the matching Inlay Web JAR on the **client** alongside the mod that embeds the web UI. Fabric also requires Fabric API. Native binaries and browser profiles live in `inlay-web/` inside the Minecraft instance.
 
 On Windows x64, an app can offer a one-time Chromium download from the [Inlay Web runtime repository](https://github.com/Gaigen/inlay-web-runtime/releases). The library checks the archive's size and SHA-256, installs it under `inlay-web/runtime-downloaded/<sha256>/` and reuses it on later launches. For long instance paths, Windows uses the shorter per-user cache at `%LOCALAPPDATA%/InlayWeb/chromium/<sha256>/`. Browser profiles still live in the instance.
 
@@ -16,7 +22,7 @@ The embedding mod controls browser surfaces. Inlay Web has no crafting recipes o
 
 ## Build
 
-Use Java 21. Fabric also requires Fabric API.
+The commands below build the 1.21.1 source on `main` with Java 21. To build a port, check out its release tag and use the build commands and Java version for that Minecraft version.
 
 ```powershell
 .\gradlew.bat remapJar
@@ -59,7 +65,7 @@ Streaming support depends on the codecs, DRM, and requirements of each service. 
 
 ## Native runtime distribution
 
-Both loader builds embed the [Windows x64 download catalog](gradle/windows-x64.properties). It pins the versioned HTTPS URL, size in bytes and SHA-256 for the ZIP containing Chromium and its notices. Other platforms use the standard JCEF startup path. To test a different catalog, pass `-PinlayWindowsRuntimeCatalog=<absolute path to properties file>` to the build. A local preview can use a pinned loopback HTTP URL.
+The published builds embed the [Windows x64 download catalog](gradle/windows-x64.properties). It pins the versioned HTTPS URL, size in bytes and SHA-256 for the ZIP containing Chromium and its notices. Other platforms use the standard JCEF startup path. To test a different catalog, pass `-PinlayWindowsRuntimeCatalog=<absolute path to properties file>` to the build. A local preview can use a pinned loopback HTTP URL.
 
 For local testing with a bundled runtime, pass `-PinlayWindowsRuntimeDir=<absolute directory>` instead. The bundled variant extracts into `inlay-web/runtime-bundled/`.
 
