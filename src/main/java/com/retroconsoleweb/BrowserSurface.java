@@ -2,15 +2,21 @@ package com.retroconsoleweb;
 
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.Util;
+import com.mojang.blaze3d.opengl.GlStateManager;
+import com.mojang.blaze3d.opengl.GlTexture;
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.blaze3d.textures.TextureFormat;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.resources.Identifier;
 import org.cef.browser.CefRequestContext;
 import org.cef.browser.MinecraftOffscreenBrowser;
 import org.lwjgl.opengl.GL11C;
-import org.lwjgl.opengl.GL12C;
 import org.lwjgl.opengl.GL30C;
 import org.slf4j.LoggerFactory;
 
@@ -18,6 +24,8 @@ import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.net.URI;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.IntBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.concurrent.CompletionStage;
@@ -30,11 +38,11 @@ public final class BrowserSurface implements AutoCloseable {
     private static final int MAX_TEXTURE_EDGE = 4096;
     private static final long REPAINT_INTERVAL_MS = 120;
 
-    private final ResourceLocation textureId = ResourceLocation.fromNamespaceAndPath(
+    private final Identifier textureId = Identifier.fromNamespaceAndPath(
             "retroconsole_web", "page/" + NEXT_TEXTURE.incrementAndGet());
     private final String localUrl;
     private volatile ImageBuffer image;
-    private DynamicTexture texture;
+    private BrowserTexture texture;
     private int displayedWidth;
     private int displayedHeight;
     private long nextRepaint;
@@ -222,11 +230,11 @@ public final class BrowserSurface implements AutoCloseable {
     }
 
     private void prepareTexture(ImageBuffer frame) {
-        var pixels = texture == null ? null : texture.getPixels();
-        if (pixels != null && pixels.getWidth() == frame.width && pixels.getHeight() == frame.height) return;
-        texture = new DynamicTexture(frame.width, frame.height, false);
-        Minecraft.getInstance().getTextureManager().register(textureId, texture);
-        texture.setFilter(true, false);
+        if (texture != null && texture.getTexture().getWidth(0) == frame.width
+                && texture.getTexture().getHeight(0) == frame.height) return;
+        var target = new BrowserTexture(textureId, frame.width, frame.height);
+        Minecraft.getInstance().getTextureManager().register(textureId, target);
+        texture = target;
         worldFiltering = false;
     }
 
@@ -244,7 +252,7 @@ public final class BrowserSurface implements AutoCloseable {
     }
 
     public boolean ready() {
-        return !closed && hasFrame && texture != null && texture.getPixels() != null;
+        return !closed && hasFrame && texture != null;
     }
 
     public boolean failed() {
@@ -256,27 +264,16 @@ public final class BrowserSurface implements AutoCloseable {
         LoggerFactory.getLogger("inlay-web").error("Could not open Chromium surface", problem);
     }
 
-    public void draw(GuiGraphics graphics, int x, int y, int targetWidth, int targetHeight) {
+    public void draw(GuiGraphicsExtractor graphics, int x, int y, int targetWidth, int targetHeight) {
         updateTexture();
         if (!ready()) return;
 
         if (worldFiltering) {
-            texture.setFilter(true, false);
+            texture.setWorldFiltering(false);
             worldFiltering = false;
         }
-        var pixels = texture.getPixels();
-        graphics.flush();
-        RenderSystem.enableBlend();
-        // Chromium has already multiplied the color channels by alpha.
-        RenderSystem.blendFuncSeparate(GL11C.GL_ONE, GL11C.GL_ONE_MINUS_SRC_ALPHA,
-                GL11C.GL_ONE, GL11C.GL_ONE_MINUS_SRC_ALPHA);
-        try {
-            graphics.blit(textureId, x, y, targetWidth, targetHeight, 0, 0,
-                    pixels.getWidth(), pixels.getHeight(), pixels.getWidth(), pixels.getHeight());
-        } finally {
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.disableBlend();
-        }
+        graphics.blit(RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA, textureId, x, y, 0, 0,
+                targetWidth, targetHeight, targetWidth, targetHeight);
     }
 
     /** Returns the current opaque page region for use on an in-world surface. */
@@ -284,21 +281,18 @@ public final class BrowserSurface implements AutoCloseable {
         updateTexture();
         if (!ready()) return null;
         if (mipmapsDirty) {
-            RenderSystem.bindTextureForSetup(texture.getId());
-            // Three levels cover the reduced in-world screen without mipmapping the full-size UI.
-            GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL12C.GL_TEXTURE_MAX_LEVEL, 3);
-            GL30C.glGenerateMipmap(GL11C.GL_TEXTURE_2D);
+            texture.updateMipmaps();
             mipmapsDirty = false;
         }
         if (!worldFiltering) {
-            texture.setFilter(true, true);
+            texture.setWorldFiltering(true);
             worldFiltering = true;
         }
         return new TextureRegion(textureId, x / (float) displayedWidth, y / (float) displayedHeight,
                 (x + width) / (float) displayedWidth, (y + height) / (float) displayedHeight);
     }
 
-    public record TextureRegion(ResourceLocation texture, float u0, float v0, float u1, float v1) {}
+    public record TextureRegion(Identifier texture, float u0, float v0, float u1, float v1) {}
 
     public void updateTexture() {
         var current = image;
@@ -307,9 +301,7 @@ public final class BrowserSurface implements AutoCloseable {
         synchronized (current) {
             upload = current.pending;
             if (upload) {
-                current.upload.clear();
-                current.upload.put(current.pixels);
-                current.upload.flip();
+                current.convertForUpload();
                 current.pending = false;
             }
         }
@@ -322,13 +314,8 @@ public final class BrowserSurface implements AutoCloseable {
             return;
         }
         prepareTexture(current);
-        RenderSystem.bindTextureForSetup(texture.getId());
-        RenderSystem.pixelStore(GL11C.GL_UNPACK_ROW_LENGTH, 0);
-        RenderSystem.pixelStore(GL11C.GL_UNPACK_SKIP_ROWS, 0);
-        RenderSystem.pixelStore(GL11C.GL_UNPACK_SKIP_PIXELS, 0);
-        RenderSystem.pixelStore(GL11C.GL_UNPACK_ALIGNMENT, 4);
-        GL11C.glTexSubImage2D(GL11C.GL_TEXTURE_2D, 0, 0, 0, current.width, current.height,
-                GL12C.GL_BGRA, GL11C.GL_UNSIGNED_BYTE, current.upload);
+        RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.getTexture(),
+                current.upload, NativeImage.Format.RGBA, 0, 0, 0, 0, current.width, current.height);
         displayedWidth = current.logicalWidth;
         displayedHeight = current.logicalHeight;
         repaintAttempts = 0;
@@ -400,6 +387,35 @@ public final class BrowserSurface implements AutoCloseable {
         Minecraft.getInstance().getTextureManager().release(textureId);
     }
 
+    private static final class BrowserTexture extends AbstractTexture {
+        private final int mipLevels;
+
+        private BrowserTexture(Identifier id, int width, int height) {
+            var device = RenderSystem.getDevice();
+            mipLevels = Math.min(4, Integer.SIZE - Integer.numberOfLeadingZeros(Math.max(width, height)));
+            texture = device.createTexture(id.toString(), GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
+                    TextureFormat.RGBA8, width, height, 1, mipLevels);
+            textureView = device.createTextureView(texture);
+            setWorldFiltering(false);
+        }
+
+        private void setWorldFiltering(boolean world) {
+            sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR,
+                    world && texture instanceof GlTexture && mipLevels > 1);
+        }
+
+        private void updateMipmaps() {
+            if (mipLevels <= 1 || !(texture instanceof GlTexture gl)) return;
+            int previous = GL11C.glGetInteger(GL11C.GL_TEXTURE_BINDING_2D);
+            GlStateManager._bindTexture(gl.glId());
+            try {
+                GL30C.glGenerateMipmap(GL11C.GL_TEXTURE_2D);
+            } finally {
+                GlStateManager._bindTexture(previous);
+            }
+        }
+    }
+
     private static final class ImageBuffer {
         private final int logicalWidth;
         private final int logicalHeight;
@@ -408,6 +424,8 @@ public final class BrowserSurface implements AutoCloseable {
         private final int height;
         private final byte[] pixels;
         private final ByteBuffer upload;
+        private final IntBuffer bgra;
+        private final IntBuffer rgba;
         private boolean pending;
 
         ImageBuffer(int logicalWidth, int logicalHeight, int scale) {
@@ -421,7 +439,17 @@ public final class BrowserSurface implements AutoCloseable {
             width = logicalWidth * scale;
             height = logicalHeight * scale;
             pixels = new byte[width * height * 4];
-            upload = ByteBuffer.allocateDirect(pixels.length);
+            upload = ByteBuffer.allocateDirect(pixels.length).order(ByteOrder.LITTLE_ENDIAN);
+            bgra = ByteBuffer.wrap(pixels).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer();
+            rgba = upload.asIntBuffer();
+        }
+
+        private void convertForUpload() {
+            // Swap Chromium's blue and red bytes while preserving premultiplied alpha.
+            for (int i = 0; i < rgba.capacity(); i++) {
+                int pixel = bgra.get(i);
+                rgba.put(i, (pixel & 0xFF00FF00) | ((pixel & 0xFF) << 16) | ((pixel >>> 16) & 0xFF));
+            }
         }
     }
 }

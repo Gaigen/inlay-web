@@ -1,12 +1,12 @@
 # Inlay Web
 
-A client-side Chromium rendering library for Minecraft 1.21.1 on Fabric and NeoForge.
+A client-side Chromium rendering library for Minecraft 26.1.2 on Fabric and NeoForge.
 
 Embed a local HTML interface or an HTTPS page in a Minecraft GUI, item or block. Inlay Web starts JCEF on demand, forwards input and exposes each browser surface as a texture. Pocket Slate uses it for the expanded phone interface and the display rendered in the player's hands.
 
 ## Install
 
-Install the matching Inlay Web JAR on the **client** alongside the mod that embeds the web UI. Use Java 21. Fabric also requires Fabric API. Native binaries and browser profiles live in `inlay-web/` inside the Minecraft instance.
+Install the matching Inlay Web JAR on the **client** alongside the mod that embeds the web UI. Use Java 25. Fabric also requires Fabric API. Native binaries and browser profiles live in `inlay-web/` inside the Minecraft instance.
 
 On Windows x64, an app can offer a one-time Chromium download from the [Inlay Web runtime repository](https://github.com/Gaigen/inlay-web-runtime/releases). The library checks the archive's size and SHA-256, installs it under `inlay-web/runtime-downloaded/<sha256>/` and reuses it on later launches. For long instance paths, Windows uses the shorter per-user cache at `%LOCALAPPDATA%/InlayWeb/chromium/<sha256>/`. Browser profiles still live in the instance.
 
@@ -16,10 +16,10 @@ The embedding mod controls browser surfaces. Inlay Web has no crafting recipes o
 
 ## Build
 
-Use Java 21. Fabric also requires Fabric API.
+Use Java 25. Fabric also requires Fabric API.
 
 ```powershell
-.\gradlew.bat remapJar
+.\gradlew.bat jar
 .\gradlew.bat -p neoforge jar
 ```
 
@@ -33,7 +33,7 @@ The following example assumes your client has already extracted a bundled HTML p
 BrowserSurface surface = BrowserSurface.openLocal(page, 480, 270, 1, null);
 ```
 
-In your screen's render method, draw the surface with Minecraft's `GuiGraphics`. Close it when the screen is removed.
+In your screen's GUI extraction method, draw the surface with Minecraft's `GuiGraphicsExtractor`. Close it when the screen is removed.
 
 ```java
 surface.draw(graphics, left, top, 480, 270);

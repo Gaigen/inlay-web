@@ -1,5 +1,5 @@
 modLoader="javafml"
-loaderVersion="[4,)"
+loaderVersion="[11,)"
 license="All Rights Reserved"
 
 [[mods]]
@@ -15,11 +15,11 @@ displayTest="IGNORE_ALL_VERSION"
 [[dependencies.retroconsole_web]]
 modId="neoforge"
 type="required"
-versionRange="[21.1.215,21.2)"
+versionRange="[26.1.2.124,26.2)"
 side="CLIENT"
 
 [[dependencies.retroconsole_web]]
 modId="minecraft"
 type="required"
-versionRange="[1.21.1,1.21.2)"
+versionRange="[26.1.2,26.1.3)"
 side="CLIENT"

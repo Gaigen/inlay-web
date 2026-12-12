@@ -1,13 +1,13 @@
 plugins {
     id 'java-library'
-    id 'net.neoforged.gradle.userdev' version '7.1.9'
+    id 'net.neoforged.gradle.userdev' version '7.1.39'
 }
 
 def sharedProperties = new Properties()
 file('../gradle.properties').withInputStream { sharedProperties.load(it) }
 def minecraftVersion = sharedProperties.getProperty('minecraft_version')
 version = sharedProperties.getProperty('mod_version')
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 repositories {
     mavenCentral()
@@ -15,7 +15,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'net.neoforged:neoforge:21.1.215'
+    implementation 'net.neoforged:neoforge:26.1.2.124'
 }
 
 tasks.withType(JavaCompile).configureEach {
