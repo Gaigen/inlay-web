@@ -1,21 +1,25 @@
 plugins {
     id 'java-library'
-    id 'net.neoforged.gradle.userdev' version '7.1.9'
+    id 'net.minecraftforge.gradle' version '6.0.54'
 }
 
 def sharedProperties = new Properties()
 file('../gradle.properties').withInputStream { sharedProperties.load(it) }
 def minecraftVersion = sharedProperties.getProperty('minecraft_version')
 version = sharedProperties.getProperty('mod_version')
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 repositories {
     mavenCentral()
     maven { url = 'https://maven.neoforged.net/releases' }
 }
 
+minecraft {
+    mappings channel: 'official', version: minecraftVersion
+}
+
 dependencies {
-    implementation 'net.neoforged:neoforge:21.1.215'
+    minecraft "net.minecraftforge:forge:${minecraftVersion}-${sharedProperties.getProperty('forge_version')}"
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -24,7 +28,7 @@ tasks.withType(JavaCompile).configureEach {
 
 tasks.named('processResources') {
     inputs.property 'version', project.version
-    filesMatching('META-INF/neoforge.mods.toml') {
+    filesMatching('META-INF/mods.toml') {
         expand version: project.version
     }
 }
@@ -47,7 +51,7 @@ dependencies {
 }
 
 tasks.named('processResources') {
-    // The off-screen browser extends a package-private JCEF class. Both classes must be in the same NeoForge module.
+    // The off-screen browser extends a package-private JCEF class. Both classes must be in the same Forge module.
     from({ configurations.chromiumBundle.collect { zipTree(it) } }) {
         exclude 'META-INF/MANIFEST.MF', 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA',
                 'module-info.class', 'META-INF/versions/*/module-info.class'
@@ -60,5 +64,6 @@ apply from: '../gradle/packaged-runtime.gradle'
 def runtimeSuffix = providers.gradleProperty('inlayWindowsRuntimeDir').isPresent() ? '-windows-x64' : ''
 
 tasks.named('jar', Jar) {
-    archiveFileName = "inlay-web-${version}+${minecraftVersion}${runtimeSuffix}-neoforge.jar"
+    finalizedBy 'reobfJar'
+    archiveFileName = "inlay-web-${version}+${minecraftVersion}${runtimeSuffix}-forge.jar"
 }

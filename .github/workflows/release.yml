@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
           cache: gradle
       - name: Validate release version
         id: version
@@ -27,14 +27,14 @@ jobs:
           version=$(sed -n 's/^mod_version=//p' gradle.properties)
           minecraft=$(sed -n 's/^minecraft_version=//p' gradle.properties)
           test -n "$version" && test -n "$minecraft"
-          test "$GITHUB_REF_NAME" = "v$version"
+          test "$GITHUB_REF_NAME" = "v$version-mc$minecraft"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "minecraft=$minecraft" >> "$GITHUB_OUTPUT"
-      - name: Build Fabric and NeoForge JARs
+      - name: Build Fabric and Forge JARs
         shell: bash
         run: |
           ./gradlew --no-daemon remapJar
-          ./gradlew --no-daemon -p neoforge jar
+          ./gradlew --no-daemon -p forge jar
       - name: Publish both loaders
         shell: bash
         env:
@@ -43,15 +43,15 @@ jobs:
           MINECRAFT: ${{ steps.version.outputs.minecraft }}
         run: |
           fabric="build/libs/inlay-web-$VERSION+$MINECRAFT-fabric.jar"
-          neoforge="neoforge/build/libs/inlay-web-$VERSION+$MINECRAFT-neoforge.jar"
-          sha256sum "$fabric" "$neoforge" | sed -E 's#(  ).*/#\1#' > SHA256SUMS.txt
+          forge="forge/build/libs/inlay-web-$VERSION+$MINECRAFT-forge.jar"
+          sha256sum "$fabric" "$forge" | sed -E 's#(  ).*/#\1#' > SHA256SUMS.txt
 
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$fabric" "$neoforge" SHA256SUMS.txt --clobber
+            gh release upload "$GITHUB_REF_NAME" "$fabric" "$forge" SHA256SUMS.txt --clobber
           else
             flags=()
             if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
-            gh release create "$GITHUB_REF_NAME" "$fabric" "$neoforge" SHA256SUMS.txt \
-              --verify-tag --title "Inlay Web $VERSION" "${flags[@]}" \
+            gh release create "$GITHUB_REF_NAME" "$fabric" "$forge" SHA256SUMS.txt \
+              --verify-tag --title "Inlay Web $VERSION (Minecraft $MINECRAFT)" "${flags[@]}" \
               --notes-from-tag
           fi

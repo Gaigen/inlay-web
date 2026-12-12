@@ -1,12 +1,12 @@
 # Inlay Web
 
-A client-side Chromium rendering library for Minecraft 1.21.1 on Fabric and NeoForge.
+A client-side Chromium rendering library for Minecraft 1.20.1 on Fabric and Forge.
 
 Embed a local HTML interface or an HTTPS page in a Minecraft GUI, item or block. Inlay Web starts JCEF on demand, forwards input and exposes each browser surface as a texture. Pocket Slate uses it for the expanded phone interface and the display rendered in the player's hands.
 
 ## Install
 
-Install the matching Inlay Web JAR on the **client** alongside the mod that embeds the web UI. Use Java 21. Fabric also requires Fabric API. Native binaries and browser profiles live in `inlay-web/` inside the Minecraft instance.
+Install the matching Inlay Web JAR on the **client** alongside the mod that embeds the web UI. Use Java 17. Fabric also requires Fabric API. Native binaries and browser profiles live in `inlay-web/` inside the Minecraft instance.
 
 On Windows x64, an app can offer a one-time Chromium download from the [Inlay Web runtime repository](https://github.com/Gaigen/inlay-web-runtime/releases). The library checks the archive's size and SHA-256, installs it under `inlay-web/runtime-downloaded/<sha256>/` and reuses it on later launches. For long instance paths, Windows uses the shorter per-user cache at `%LOCALAPPDATA%/InlayWeb/chromium/<sha256>/`. Browser profiles still live in the instance.
 
@@ -16,14 +16,14 @@ The embedding mod controls browser surfaces. Inlay Web has no crafting recipes o
 
 ## Build
 
-Use Java 21. Fabric also requires Fabric API.
+Use Java 17. Fabric also requires Fabric API.
 
 ```powershell
 .\gradlew.bat remapJar
-.\gradlew.bat -p neoforge jar
+.\gradlew.bat -p forge jar
 ```
 
-On Linux and macOS, use `./gradlew`. Fabric JARs are written to `build/libs/` and NeoForge JARs to `neoforge/build/libs/`.
+On Linux and macOS, use `./gradlew`. Fabric JARs are written to `build/libs/` and Forge JARs to `forge/build/libs/`.
 
 ## Example
 

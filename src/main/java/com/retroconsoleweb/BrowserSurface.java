@@ -30,7 +30,7 @@ public final class BrowserSurface implements AutoCloseable {
     private static final int MAX_TEXTURE_EDGE = 4096;
     private static final long REPAINT_INTERVAL_MS = 120;
 
-    private final ResourceLocation textureId = ResourceLocation.fromNamespaceAndPath(
+    private final ResourceLocation textureId = new ResourceLocation(
             "retroconsole_web", "page/" + NEXT_TEXTURE.incrementAndGet());
     private final String localUrl;
     private volatile ImageBuffer image;

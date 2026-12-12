@@ -5,7 +5,7 @@ plugins {
 
 version = mod_version
 base.archivesName = 'inlay-web'
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 sourceSets.main.java.srcDir 'src/fabric/java'
 
 repositories {

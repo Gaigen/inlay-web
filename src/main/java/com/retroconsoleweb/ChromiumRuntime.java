@@ -62,7 +62,11 @@ public final class ChromiumRuntime {
         if (!status().needsPreparation()) return CompletableFuture.completedFuture(null);
         if (installation != null && !installation.isDone()) return installation;
         progress = new Progress(State.DOWNLOADING, 0, DOWNLOAD.size);
-        installation = CompletableFuture.runAsync(ChromiumRuntime::install, Thread::startVirtualThread);
+        installation = CompletableFuture.runAsync(ChromiumRuntime::install, task -> {
+            var worker = new Thread(task, "Inlay Web runtime installer");
+            worker.setDaemon(true);
+            worker.start();
+        });
         return installation;
     }
 
