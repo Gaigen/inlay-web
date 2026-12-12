@@ -6,11 +6,11 @@ Embed a local HTML interface or an HTTPS page in a Minecraft GUI, item or block.
 
 ## Install
 
-| Minecraft | Java | Loaders | Download |
-| --- | --- | --- | --- |
-| 1.20.1 | 17 | Fabric, Forge | [0.1.0-probe.24](https://github.com/Gaigen/inlay-web/releases/tag/v0.1.0-probe.24-mc1.20.1) |
-| 1.21.1 | 21 | Fabric, NeoForge | [0.1.0-probe.24](https://github.com/Gaigen/inlay-web/releases/tag/v0.1.0-probe.24) |
-| 26.1.2 | 25 | Fabric, NeoForge | [0.1.0-probe.24](https://github.com/Gaigen/inlay-web/releases/tag/v0.1.0-probe.24-mc26.1.2) |
+| Minecraft | Java | Loaders | Download | Source |
+| --- | --- | --- | --- | --- |
+| 1.20.1 | 17 | Fabric, Forge | [0.1.0-probe.24](https://github.com/Gaigen/inlay-web/releases/tag/v0.1.0-probe.24-mc1.20.1) | [mc/1.20.1](https://github.com/Gaigen/inlay-web/tree/mc/1.20.1) |
+| 1.21.1 | 21 | Fabric, NeoForge | [0.1.0-probe.24](https://github.com/Gaigen/inlay-web/releases/tag/v0.1.0-probe.24) | [main](https://github.com/Gaigen/inlay-web/tree/main) |
+| 26.1.2 | 25 | Fabric, NeoForge | [0.1.0-probe.24](https://github.com/Gaigen/inlay-web/releases/tag/v0.1.0-probe.24-mc26.1.2) | [mc/26.1.2](https://github.com/Gaigen/inlay-web/tree/mc/26.1.2) |
 
 Install the matching Inlay Web JAR on the **client** alongside the mod that embeds the web UI. Fabric also requires Fabric API. Native binaries and browser profiles live in `inlay-web/` inside the Minecraft instance.
 
@@ -22,7 +22,7 @@ The embedding mod controls browser surfaces. Inlay Web has no crafting recipes o
 
 ## Build
 
-The commands below build the 1.21.1 source on `main` with Java 21. To build a port, check out its release tag and use the build commands and Java version for that Minecraft version.
+The commands below build the 1.21.1 source on `main` with Java 21. For a port, use the matching source branch and the build instructions in its README.
 
 ```powershell
 .\gradlew.bat remapJar
